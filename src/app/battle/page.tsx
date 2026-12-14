@@ -47,6 +47,7 @@ export default function BattleLobbyPage() {
   const [level, setLevel] = useState<JlptLevel>("N5");
   const [fighter, setFighter] = useState<FighterId>("samurai");
   const [muted, setMuted] = useState(false);
+  const [joinCode, setJoinCode] = useState("");
 
   // Leaderboard & Toast
   const [leaderboard, setLeaderboard] = useState<LeaderboardResponse | null>(null);
@@ -81,6 +82,7 @@ export default function BattleLobbyPage() {
   const clientRef = useRef<LobbyMatchClient | null>(null);
   const koTimerRef = useRef<number | null>(null);
   const popCounterRef = useRef(0);
+  const questionTotalRef = useRef(15);
 
   const refreshLeaderboard = useCallback(async (uid?: string) => {
     setLbLoading(true);
@@ -184,6 +186,7 @@ export default function BattleLobbyPage() {
           }
           return;
         case "q":
+          questionTotalRef.current = msg.total;
           setQuestion(msg);
           setReveal(null);
           setSelectedChoice(null);
@@ -191,7 +194,7 @@ export default function BattleLobbyPage() {
           return;
         case "reveal":
           setReveal(msg);
-          if (msg.i + 1 >= (question?.total ?? 15)) {
+          if (msg.i + 1 >= questionTotalRef.current) {
             window.setTimeout(() => {
               setArenaPhase((p) => (p === "playing" ? "waiting" : p));
             }, 800);
@@ -247,7 +250,7 @@ export default function BattleLobbyPage() {
           return;
       }
     },
-    [question?.total, refreshLeaderboard, triggerAnim, userId]
+    [refreshLeaderboard, triggerAnim, userId]
   );
 
   const startQuickMatch = useCallback(() => {
@@ -560,6 +563,39 @@ export default function BattleLobbyPage() {
                   >
                     <Users className="h-5 w-5" /> Tạo phòng mời bạn
                   </button>
+                </div>
+
+                {/* Join Room by Code */}
+                <div className="mt-4 flex flex-col gap-2 rounded-xl border-2 border-[#18181b] bg-[#fdf0d5] p-3 sm:flex-row sm:items-center">
+                  <span className="text-xs font-extrabold uppercase tracking-wide text-[#52525b]">
+                    Có mã phòng từ bạn bè?
+                  </span>
+                  <div className="flex flex-1 gap-2">
+                    <input
+                      value={joinCode}
+                      onChange={(e) =>
+                        setJoinCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8))
+                      }
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && joinCode.length >= 4) {
+                          router.push(`/battle/room/${joinCode}`);
+                        }
+                      }}
+                      placeholder="Nhập mã 6 ký tự (VD: K7M9P2)"
+                      className="flex-1 rounded-lg border-2 border-[#18181b] bg-white px-3 py-1.5 text-sm font-bold uppercase tracking-wider outline-none"
+                    />
+                    <button
+                      type="button"
+                      disabled={joinCode.length < 4}
+                      onClick={() => {
+                        sound.playClick();
+                        router.push(`/battle/room/${joinCode}`);
+                      }}
+                      className="neo-btn bg-[#1d3557] px-4 py-1.5 text-sm text-white"
+                    >
+                      Vào phòng
+                    </button>
+                  </div>
                 </div>
               </div>
 

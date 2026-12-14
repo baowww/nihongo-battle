@@ -67,6 +67,8 @@ function PrivateRoomContent() {
   const matchRef = useRef<LobbyMatchClient | null>(null);
   const koTimerRef = useRef<number | null>(null);
   const popIdRef = useRef(0);
+  const questionTotalRef = useRef(15);
+  const handleMatchMessageRef = useRef<(msg: ServerMessage) => void>(() => {});
 
   const triggerAnim = useCallback((who: "me" | "opp", state: FighterAnimState, duration = 450) => {
     if (who === "me") {
@@ -101,6 +103,7 @@ function PrivateRoomContent() {
           }
           return;
         case "q":
+          questionTotalRef.current = msg.total;
           setQuestion(msg);
           setReveal(null);
           setSelectedChoice(null);
@@ -108,7 +111,7 @@ function PrivateRoomContent() {
           return;
         case "reveal":
           setReveal(msg);
-          if (msg.i + 1 >= (question?.total ?? 15)) {
+          if (msg.i + 1 >= questionTotalRef.current) {
             window.setTimeout(() => {
               setArenaPhase((p) => (p === "playing" ? "waiting" : p));
             }, 800);
@@ -161,10 +164,17 @@ function PrivateRoomContent() {
           return;
       }
     },
-    [question?.total, triggerAnim]
+    [triggerAnim]
   );
 
-  // Connect to room on mount
+  useEffect(() => {
+    handleMatchMessageRef.current = handleMatchMessage;
+  }, [handleMatchMessage]);
+
+  const initialNew = searchParams.get("new") === "1";
+  const initialLevelParam = searchParams.get("level");
+
+  // Connect to room on mount (only re-runs when room code changes)
   useEffect(() => {
     const savedUid = window.localStorage.getItem(STORAGE_KEYS.userId) || "";
     const savedName =
@@ -172,13 +182,13 @@ function PrivateRoomContent() {
       `Ronin_${Math.floor(100 + Math.random() * 900)}`;
     const savedFighter =
       (window.localStorage.getItem(STORAGE_KEYS.fighter) as FighterId) || "samurai";
-    const createLevel =
-      searchParams.get("new") === "1"
-        ? ((searchParams.get("level") as JlptLevel) ||
-          (window.localStorage.getItem(STORAGE_KEYS.level) as JlptLevel) ||
-          "N5")
-        : undefined;
+    const createLevel = initialNew
+      ? ((initialLevelParam as JlptLevel) ||
+        (window.localStorage.getItem(STORAGE_KEYS.level) as JlptLevel) ||
+        "N5")
+      : undefined;
 
+    window.localStorage.setItem(STORAGE_KEYS.name, savedName);
     setName(savedName);
     setFighter(savedFighter);
 
@@ -205,7 +215,10 @@ function PrivateRoomContent() {
           setDamagePop(null);
           setInMatch(true);
 
-          const mc = new LobbyMatchClient(handleMatchMessage, setLinkState);
+          const mc = new LobbyMatchClient(
+            (m) => handleMatchMessageRef.current(m),
+            setLinkState
+          );
           matchRef.current = mc;
           mc.enterMatch(msg.matchId, msg.seat);
         } else if (msg.t === "error") {
@@ -226,7 +239,7 @@ function PrivateRoomContent() {
       matchRef.current?.close();
       if (koTimerRef.current) window.clearTimeout(koTimerRef.current);
     };
-  }, [code, handleMatchMessage, searchParams]);
+  }, [code, initialNew, initialLevelParam]);
 
   // Countdown ticker
   useEffect(() => {
@@ -246,12 +259,23 @@ function PrivateRoomContent() {
   const isHost = myPlayer?.isHost ?? false;
 
   const copyLink = async () => {
+    const url = `${window.location.origin}/battle/room/${code}`;
     try {
-      const url = `${window.location.origin}/battle/room/${code}`;
       await navigator.clipboard.writeText(url);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
-    } catch {}
+    } catch {
+      try {
+        const input = document.createElement("input");
+        input.value = url;
+        document.body.appendChild(input);
+        input.select();
+        document.execCommand("copy");
+        document.body.removeChild(input);
+        setCopied(true);
+        window.setTimeout(() => setCopied(false), 2000);
+      } catch {}
+    }
   };
 
   const handleReturnToRoom = () => {

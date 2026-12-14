@@ -683,9 +683,9 @@ function handleRoomConnection(ws: WebSocket, code: string): void {
         privateRooms.set(normalizedCode, room);
       }
 
-      // Remove stale same-user connection if any
+      // Prune only closed sockets (allows testing 2 tabs in the same browser too)
       room.members = room.members.filter(
-        (m) => m.ws.readyState === WebSocket.OPEN && m.userId !== ticket.userId
+        (m) => m.ws.readyState === WebSocket.OPEN && m.ws !== ws
       );
 
       if (room.members.length >= 2) {
@@ -741,9 +741,10 @@ function handleRoomConnection(ws: WebSocket, code: string): void {
         );
         activeMatches.set(match.id, match);
 
-        // Reset ready for future rematches in same room
+        // Reset ready for future rematches in same room and sync clients
         m1.ready = false;
         m2.ready = false;
+        broadcastRoom(roomRef);
 
         sendJson(m1.ws, { t: "match", matchId: match.id, seat: "p1" });
         sendJson(m2.ws, { t: "match", matchId: match.id, seat: "p2" });
