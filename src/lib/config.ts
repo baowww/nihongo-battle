@@ -22,6 +22,9 @@ export interface FighterMeta {
   nameVi: string;
   titleJp: string;
   weapon: string;
+  attackDesc: string;
+  finisherNameVi: string;
+  finisherKanji: string;
   accent: string;
   bgTint: string;
 }
@@ -32,6 +35,9 @@ export const FIGHTERS: FighterMeta[] = [
     nameVi: "Võ sĩ đạo",
     titleJp: "侍",
     weapon: "Katana",
+    attackDesc: "Trảm kích huyết kiếm",
+    finisherNameVi: "Nhất Kiếm Đoạn Sơn",
+    finisherKanji: "一閃・斬",
     accent: "#e63946",
     bgTint: "#fde8ea",
   },
@@ -39,7 +45,10 @@ export const FIGHTERS: FighterMeta[] = [
     id: "ninja",
     nameVi: "Nhẫn giả",
     titleJp: "忍",
-    weapon: "Kunai",
+    weapon: "Kunai & Shuriken",
+    attackDesc: "Phi tiêu liên hoàn",
+    finisherNameVi: "Ảnh Phân Thân · Loạn Vũ",
+    finisherKanji: "影分身・乱舞",
     accent: "#1d3557",
     bgTint: "#e6eef8",
   },
@@ -48,6 +57,9 @@ export const FIGHTERS: FighterMeta[] = [
     nameVi: "Âm dương sư",
     titleJp: "陰",
     weapon: "Linh phù",
+    attackDesc: "Phong ấn ngũ mang & Lôi phù",
+    finisherNameVi: "Âm Dương Phong Ấn · Thiên Lôi",
+    finisherKanji: "陰陽封印・天雷",
     accent: "#7c3aed",
     bgTint: "#f1e8fe",
   },
@@ -56,6 +68,9 @@ export const FIGHTERS: FighterMeta[] = [
     nameVi: "Lãng khách",
     titleJp: "浪",
     weapon: "Odachi",
+    attackDesc: "Nguyệt khí phong trảm",
+    finisherNameVi: "Nguyệt Lãng Trảm",
+    finisherKanji: "月浪斬",
     accent: "#2a9d8f",
     bgTint: "#e5f6f4",
   },

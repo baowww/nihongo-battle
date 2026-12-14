@@ -30,6 +30,11 @@ import type {
   SavedPayload,
 } from "@/lib/types";
 import { FighterAvatar, type FighterAnimState } from "./FighterAvatar";
+import {
+  FinisherOverlay,
+  WeaponEffectOverlay,
+  type ActiveWeaponEffect,
+} from "./WeaponEffects";
 
 export type ArenaPhase = "countdown" | "playing" | "waiting" | "ko" | "finished";
 
@@ -49,6 +54,7 @@ interface BattleArenaProps {
   oppAway: boolean;
   meAnim: FighterAnimState;
   oppAnim: FighterAnimState;
+  weaponEffect?: ActiveWeaponEffect | null;
   damagePop: { target: "me" | "opp"; amount: number; id: number } | null;
   question: QuestionPayload | null;
   reveal: RevealPayload | null;
@@ -93,6 +99,7 @@ export function BattleArena({
   oppAway,
   meAnim,
   oppAnim,
+  weaponEffect = null,
   damagePop,
   question,
   reveal,
@@ -310,9 +317,25 @@ export function BattleArena({
         </div>
 
         {/* Fighters Stage */}
-        <div className="relative mt-4 flex h-36 sm:h-44 items-center justify-between rounded-xl border-2 border-[#18181b] bg-gradient-to-b from-[#fef3c7] via-[#fde68a]/50 to-[#e7d3b0] px-4 sm:px-14">
+        <div
+          key={phase === "ko" && endData?.reason === "ko" ? "ko-shake" : weaponEffect?.id ? `hit-${weaponEffect.id}` : "stage"}
+          className={`relative mt-4 flex h-36 sm:h-44 items-center justify-between rounded-xl border-2 border-[#18181b] bg-gradient-to-b from-[#fef3c7] via-[#fde68a]/50 to-[#e7d3b0] px-4 sm:px-14 ${
+            weaponEffect || (phase === "ko" && endData?.reason === "ko") ? "anim-arena-shake" : ""
+          }`}
+        >
           {/* Decorative Sun */}
           <div className="pointer-events-none absolute left-1/2 top-4 h-20 w-20 -translate-x-1/2 rounded-full bg-[#e63946]/15" />
+
+          {/* Weapon Attack VFX */}
+          <WeaponEffectOverlay effect={weaponEffect} />
+
+          {/* K.O. Ultimate Finisher Cut-in */}
+          {phase === "ko" && endData?.reason === "ko" && endData.result !== "draw" && (
+            <FinisherOverlay
+              fighter={endData.result === "won" ? meFighter : oppFighter}
+              winnerName={endData.result === "won" ? meName : oppName}
+            />
+          )}
 
           {/* Left Fighter (Me) */}
           <div className="relative flex flex-col items-center">

@@ -1,6 +1,7 @@
 "use client";
 
 import { STORAGE_KEYS } from "./config";
+import type { FighterId } from "./types";
 
 class SoundEngine {
   private ctx: AudioContext | null = null;
@@ -104,6 +105,55 @@ class SoundEngine {
     const pitchBoost = Math.min(combo, 6) * 55;
     this.playTone(720 + pitchBoost, 220, 0.14, "sawtooth", 0.26);
     this.playTone(523 + pitchBoost, 784 + pitchBoost, 0.16, "triangle", 0.28, 0.04);
+  }
+
+  playWeaponHit(fighter: FighterId, combo = 1) {
+    const boost = Math.min(combo, 5) * 45;
+    if (fighter === "samurai") {
+      // Sharp katana steel slice + metallic ring
+      this.playTone(1350 + boost, 260, 0.14, "sawtooth", 0.28);
+      this.playTone(980 + boost, 1480 + boost, 0.12, "triangle", 0.22, 0.03);
+    } else if (fighter === "ninja") {
+      // Fast double shuriken zip
+      this.playTone(1100 + boost, 480, 0.08, "sine", 0.26);
+      this.playTone(1320 + boost, 520, 0.09, "triangle", 0.26, 0.07);
+      if (combo >= 3) {
+        this.playTone(1560 + boost, 600, 0.09, "triangle", 0.26, 0.13);
+      }
+    } else if (fighter === "onmyoji") {
+      // Mystical bell chime + arcane thunder crackle
+      this.playTone(880 + boost, 1320 + boost, 0.18, "sine", 0.26);
+      this.playTone(260, 95, 0.2, "sawtooth", 0.24, 0.06);
+    } else {
+      // Ronin heavy Odachi crescent wind sweep
+      this.playTone(480 + boost, 180, 0.22, "sawtooth", 0.28);
+      this.playTone(660 + boost, 990 + boost, 0.18, "triangle", 0.22, 0.05);
+    }
+  }
+
+  playFinisher(fighter: FighterId) {
+    if (fighter === "samurai") {
+      // Dramatic iaijutsu draw + thunderous slash
+      this.playTone(1600, 320, 0.35, "sawtooth", 0.4);
+      this.playTone(220, 65, 0.5, "square", 0.35, 0.1);
+      this.playTone(1174, 1760, 0.3, "triangle", 0.3, 0.2);
+    } else if (fighter === "ninja") {
+      // Rapid shadow flurry
+      [0, 0.07, 0.14, 0.21, 0.28].forEach((d, idx) => {
+        this.playTone(900 + idx * 140, 320, 0.1, "sawtooth", 0.3, d);
+      });
+      this.playTone(180, 55, 0.42, "square", 0.36, 0.34);
+    } else if (fighter === "onmyoji") {
+      // Bell resonance + giant lightning strike
+      this.playTone(1046, 1568, 0.25, "sine", 0.34);
+      this.playTone(320, 60, 0.55, "sawtooth", 0.42, 0.14);
+      this.playTone(640, 120, 0.4, "square", 0.26, 0.2);
+    } else {
+      // Deep crescent moon gale
+      this.playTone(540, 120, 0.45, "sawtooth", 0.4);
+      this.playTone(392, 784, 0.35, "triangle", 0.32, 0.12);
+      this.playTone(160, 52, 0.48, "square", 0.34, 0.24);
+    }
   }
 
   playHitTaken() {

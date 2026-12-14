@@ -16,6 +16,7 @@ import {
 import { BattleArena, type ArenaPhase } from "@/components/BattleArena";
 import { FighterAvatar, type FighterAnimState } from "@/components/FighterAvatar";
 import { LeaderboardPanel } from "@/components/LeaderboardPanel";
+import type { ActiveWeaponEffect } from "@/components/WeaponEffects";
 import {
   fetchBattleTicket,
   fetchLeaderboard,
@@ -68,6 +69,7 @@ export default function BattleLobbyPage() {
   const [oppAway, setOppAway] = useState(false);
   const [meAnim, setMeAnim] = useState<FighterAnimState>("idle");
   const [oppAnim, setOppAnim] = useState<FighterAnimState>("idle");
+  const [weaponEffect, setWeaponEffect] = useState<ActiveWeaponEffect | null>(null);
   const [damagePop, setDamagePop] = useState<{
     target: "me" | "opp";
     amount: number;
@@ -83,6 +85,8 @@ export default function BattleLobbyPage() {
   const koTimerRef = useRef<number | null>(null);
   const popCounterRef = useRef(0);
   const questionTotalRef = useRef(15);
+  const meFighterRef = useRef<FighterId>("samurai");
+  const oppFighterRef = useRef<FighterId>("ninja");
 
   const refreshLeaderboard = useCallback(async (uid?: string) => {
     setLbLoading(true);
@@ -175,6 +179,8 @@ export default function BattleLobbyPage() {
           setMeCombo(msg.me.combo);
           setOppName(msg.opp.name);
           setOppFighter(msg.opp.fighter);
+          meFighterRef.current = msg.me.fighter;
+          oppFighterRef.current = msg.opp.fighter;
           setOppHp(msg.opp.hp);
           setOppIsBot(msg.opp.isBot);
           setOppAway(msg.oppAway);
@@ -206,17 +212,32 @@ export default function BattleLobbyPage() {
           const popId = ++popCounterRef.current;
           if (msg.by === "me") {
             setMeCombo(msg.combo);
-            sound.playSlash(msg.combo);
+            sound.playWeaponHit(meFighterRef.current, msg.combo);
             triggerAnim("me", "attack");
             triggerAnim("opp", "hit");
+            setWeaponEffect({
+              id: popId,
+              fighter: meFighterRef.current,
+              direction: "right",
+              combo: msg.combo,
+            });
             setDamagePop({ target: "opp", amount: msg.damage, id: popId });
           } else {
             setMeCombo(0);
-            sound.playHitTaken();
+            sound.playWeaponHit(oppFighterRef.current, msg.combo);
             triggerAnim("opp", "attack");
             triggerAnim("me", "hit");
+            setWeaponEffect({
+              id: popId,
+              fighter: oppFighterRef.current,
+              direction: "left",
+              combo: msg.combo,
+            });
             setDamagePop({ target: "me", amount: msg.damage, id: popId });
           }
+          window.setTimeout(() => {
+            setWeaponEffect((cur) => (cur?.id === popId ? null : cur));
+          }, 580);
           return;
         }
         case "opp":
@@ -227,7 +248,9 @@ export default function BattleLobbyPage() {
           setMeHp(msg.hpMe);
           setOppHp(msg.hpOpp);
           if (msg.reason === "ko") {
-            sound.playKO();
+            const winnerFighter =
+              msg.result === "won" ? meFighterRef.current : oppFighterRef.current;
+            sound.playFinisher(winnerFighter);
             if (msg.result === "won") setOppAnim("ko");
             if (msg.result === "lost") setMeAnim("ko");
           }
@@ -236,7 +259,7 @@ export default function BattleLobbyPage() {
             if (msg.result === "won") sound.playVictory();
             else if (msg.result === "lost") sound.playDefeat();
             setArenaPhase("finished");
-          }, 1500);
+          }, 1700);
           return;
         case "saved":
           setSavedData(msg);
@@ -274,6 +297,7 @@ export default function BattleLobbyPage() {
     setOppAway(false);
     setMeAnim("idle");
     setOppAnim("idle");
+    setWeaponEffect(null);
     setDamagePop(null);
     setView("searching");
 
@@ -431,6 +455,7 @@ export default function BattleLobbyPage() {
             oppAway={oppAway}
             meAnim={meAnim}
             oppAnim={oppAnim}
+            weaponEffect={weaponEffect}
             damagePop={damagePop}
             question={question}
             reveal={reveal}
@@ -540,6 +565,13 @@ export default function BattleLobbyPage() {
                           <div className="text-sm font-extrabold">{f.nameVi}</div>
                           <div className="text-[11px] font-semibold text-[#52525b]">
                             <span className="font-jp">{f.titleJp}</span> · {f.weapon}
+                          </div>
+                          <div
+                            className="mt-1 truncate rounded px-1.5 py-0.5 text-[10px] font-extrabold text-white"
+                            style={{ backgroundColor: f.accent }}
+                            title={`奥義: ${f.finisherNameVi}`}
+                          >
+                            奥義: {f.finisherNameVi}
                           </div>
                         </div>
                       </button>

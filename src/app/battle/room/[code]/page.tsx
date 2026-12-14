@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { BattleArena, type ArenaPhase } from "@/components/BattleArena";
 import { FighterAvatar, type FighterAnimState } from "@/components/FighterAvatar";
+import type { ActiveWeaponEffect } from "@/components/WeaponEffects";
 import { LobbyMatchClient, RoomClient, type LinkState } from "@/lib/battleClient";
 import { FIGHTERS, JLPT_LEVELS, STORAGE_KEYS } from "@/lib/config";
 import { sound } from "@/lib/sound";
@@ -52,6 +53,7 @@ function PrivateRoomContent() {
   const [oppAway, setOppAway] = useState(false);
   const [meAnim, setMeAnim] = useState<FighterAnimState>("idle");
   const [oppAnim, setOppAnim] = useState<FighterAnimState>("idle");
+  const [weaponEffect, setWeaponEffect] = useState<ActiveWeaponEffect | null>(null);
   const [damagePop, setDamagePop] = useState<{
     target: "me" | "opp";
     amount: number;
@@ -69,6 +71,8 @@ function PrivateRoomContent() {
   const popIdRef = useRef(0);
   const questionTotalRef = useRef(15);
   const handleMatchMessageRef = useRef<(msg: ServerMessage) => void>(() => {});
+  const meFighterRef = useRef<FighterId>("samurai");
+  const oppFighterRef = useRef<FighterId>("ninja");
 
   const triggerAnim = useCallback((who: "me" | "opp", state: FighterAnimState, duration = 450) => {
     if (who === "me") {
@@ -93,6 +97,8 @@ function PrivateRoomContent() {
           setMeCombo(msg.me.combo);
           setOppName(msg.opp.name);
           setOppFighter(msg.opp.fighter);
+          meFighterRef.current = msg.me.fighter;
+          oppFighterRef.current = msg.opp.fighter;
           setOppHp(msg.opp.hp);
           setOppAway(msg.oppAway);
           if (msg.countdownMs > 0) {
@@ -123,17 +129,32 @@ function PrivateRoomContent() {
           const popId = ++popIdRef.current;
           if (msg.by === "me") {
             setMeCombo(msg.combo);
-            sound.playSlash(msg.combo);
+            sound.playWeaponHit(meFighterRef.current, msg.combo);
             triggerAnim("me", "attack");
             triggerAnim("opp", "hit");
+            setWeaponEffect({
+              id: popId,
+              fighter: meFighterRef.current,
+              direction: "right",
+              combo: msg.combo,
+            });
             setDamagePop({ target: "opp", amount: msg.damage, id: popId });
           } else {
             setMeCombo(0);
-            sound.playHitTaken();
+            sound.playWeaponHit(oppFighterRef.current, msg.combo);
             triggerAnim("opp", "attack");
             triggerAnim("me", "hit");
+            setWeaponEffect({
+              id: popId,
+              fighter: oppFighterRef.current,
+              direction: "left",
+              combo: msg.combo,
+            });
             setDamagePop({ target: "me", amount: msg.damage, id: popId });
           }
+          window.setTimeout(() => {
+            setWeaponEffect((cur) => (cur?.id === popId ? null : cur));
+          }, 580);
           return;
         }
         case "opp":
@@ -144,7 +165,9 @@ function PrivateRoomContent() {
           setMeHp(msg.hpMe);
           setOppHp(msg.hpOpp);
           if (msg.reason === "ko") {
-            sound.playKO();
+            const winnerFighter =
+              msg.result === "won" ? meFighterRef.current : oppFighterRef.current;
+            sound.playFinisher(winnerFighter);
             if (msg.result === "won") setOppAnim("ko");
             if (msg.result === "lost") setMeAnim("ko");
           }
@@ -153,7 +176,7 @@ function PrivateRoomContent() {
             if (msg.result === "won") sound.playVictory();
             else if (msg.result === "lost") sound.playDefeat();
             setArenaPhase("finished");
-          }, 1500);
+          }, 1700);
           return;
         case "saved":
           setSavedData(msg);
@@ -212,6 +235,7 @@ function PrivateRoomContent() {
           setMeCombo(0);
           setMeAnim("idle");
           setOppAnim("idle");
+          setWeaponEffect(null);
           setDamagePop(null);
           setInMatch(true);
 
@@ -303,6 +327,7 @@ function PrivateRoomContent() {
           oppAway={oppAway}
           meAnim={meAnim}
           oppAnim={oppAnim}
+          weaponEffect={weaponEffect}
           damagePop={damagePop}
           question={question}
           reveal={reveal}

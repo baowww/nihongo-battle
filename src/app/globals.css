@@ -116,3 +116,117 @@ body {
 .anim-combo {
   animation: combo-pop 0.28s ease-out;
 }
+
+/* ============================
+   WEAPON VFX & FINISHER ANIMS
+   ============================ */
+
+@keyframes arena-shake {
+  0%, 100% { transform: translate(0, 0); }
+  20% { transform: translate(-6px, 3px); }
+  40% { transform: translate(6px, -4px); }
+  60% { transform: translate(-4px, -2px); }
+  80% { transform: translate(4px, 2px); }
+}
+
+@keyframes fx-katana-slash {
+  0% { transform: scale(0.4) rotate(-25deg); opacity: 0; }
+  25% { transform: scale(1.15) rotate(0deg); opacity: 1; }
+  100% { transform: scale(1.45) rotate(10deg); opacity: 0; }
+}
+
+@keyframes fx-proj-right {
+  0% { left: 16%; opacity: 0.2; transform: translateY(-50%) scale(0.75) rotate(0deg); }
+  15% { opacity: 1; }
+  85% { left: 78%; opacity: 1; transform: translateY(-50%) scale(1.15) rotate(540deg); }
+  100% { left: 84%; opacity: 0; transform: translateY(-50%) scale(1.35) rotate(720deg); }
+}
+
+@keyframes fx-proj-left {
+  0% { right: 16%; opacity: 0.2; transform: translateY(-50%) scale(0.75) rotate(0deg); }
+  15% { opacity: 1; }
+  85% { right: 78%; opacity: 1; transform: translateY(-50%) scale(1.15) rotate(-540deg); }
+  100% { right: 84%; opacity: 0; transform: translateY(-50%) scale(1.35) rotate(-720deg); }
+}
+
+@keyframes fx-wave-right {
+  0% { left: 18%; opacity: 0; transform: translateY(-50%) scale(0.6); }
+  20% { opacity: 1; }
+  80% { left: 74%; opacity: 0.95; transform: translateY(-50%) scale(1.2); }
+  100% { left: 85%; opacity: 0; transform: translateY(-50%) scale(1.45); }
+}
+
+@keyframes fx-wave-left {
+  0% { right: 18%; opacity: 0; transform: translateY(-50%) scaleX(-1) scale(0.6); }
+  20% { opacity: 1; }
+  80% { right: 74%; opacity: 0.95; transform: translateY(-50%) scaleX(-1) scale(1.2); }
+  100% { right: 85%; opacity: 0; transform: translateY(-50%) scaleX(-1) scale(1.45); }
+}
+
+@keyframes fx-seal-burst {
+  0% { transform: scale(0.2) rotate(0deg); opacity: 0; }
+  30% { transform: scale(1.15) rotate(60deg); opacity: 1; }
+  75% { transform: scale(1.05) rotate(120deg); opacity: 0.95; }
+  100% { transform: scale(1.5) rotate(180deg); opacity: 0; }
+}
+
+@keyframes fx-lightning-drop {
+  0% { transform: scaleY(0.1); opacity: 0; transform-origin: top; }
+  20% { transform: scaleY(1); opacity: 1; transform-origin: top; }
+  65% { opacity: 0.9; }
+  100% { opacity: 0; }
+}
+
+@keyframes fx-finisher-cutin {
+  0% { transform: scale(1.18) skewX(-6deg); opacity: 0; }
+  15% { transform: scale(1) skewX(-6deg); opacity: 1; }
+  82% { transform: scale(1.02) skewX(-6deg); opacity: 1; }
+  100% { transform: scale(0.96) skewX(-6deg); opacity: 0; }
+}
+
+@keyframes fx-finisher-beam {
+  0% { transform: scaleX(0); opacity: 0.2; }
+  25% { transform: scaleX(1.1); opacity: 1; }
+  75% { transform: scaleX(1); opacity: 0.9; }
+  100% { transform: scaleX(1.2); opacity: 0; }
+}
+
+.anim-arena-shake {
+  animation: arena-shake 0.34s ease-in-out;
+}
+
+.anim-katana-slash {
+  animation: fx-katana-slash 0.44s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.anim-proj-right {
+  animation: fx-proj-right 0.44s cubic-bezier(0.2, 0.8, 0.3, 1) forwards;
+}
+
+.anim-proj-left {
+  animation: fx-proj-left 0.44s cubic-bezier(0.2, 0.8, 0.3, 1) forwards;
+}
+
+.anim-wave-right {
+  animation: fx-wave-right 0.48s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.anim-wave-left {
+  animation: fx-wave-left 0.48s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.anim-seal-burst {
+  animation: fx-seal-burst 0.55s ease-out forwards;
+}
+
+.anim-lightning-drop {
+  animation: fx-lightning-drop 0.45s ease-out forwards;
+}
+
+.anim-finisher-cutin {
+  animation: fx-finisher-cutin 1.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.anim-finisher-beam {
+  animation: fx-finisher-beam 0.9s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
