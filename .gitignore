@@ -1,0 +1,9 @@
+node_modules/
+.next/
+out/
+.env
+.env.local
+.env.*.local
+server/data/store.json
+npm-debug.log*
+.DS_Store
