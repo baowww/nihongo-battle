@@ -2,7 +2,13 @@ export type JlptLevel = "N5" | "N4" | "N3" | "N2" | "N1";
 
 export type FighterId = "samurai" | "ninja" | "onmyoji" | "ronin";
 
-export type QuestionKind = "ja-vi" | "vi-ja" | "reading";
+export type QuestionKind =
+  | "ja-vi"
+  | "vi-ja"
+  | "reading"
+  | "fill-blank"
+  | "type-reading"
+  | "listening";
 
 export interface VocabItem {
   id: string;
@@ -24,8 +30,12 @@ export interface QuestionPayload {
   i: number;
   total: number;
   kind: QuestionKind;
+  inputMode?: "choice" | "text";
   prompt: string;
   subprompt?: string;
+  hint?: string;
+  placeholder?: string;
+  speakText?: string;
   choices: QuestionChoice[];
   timeLimitMs: number;
 }
@@ -33,6 +43,7 @@ export interface QuestionPayload {
 export interface RevealPayload {
   i: number;
   correctId: string;
+  correctLabel?: string;
   chosen: string | null;
   correct: boolean;
   word: {

@@ -607,9 +607,11 @@ export default function BattleLobbyPage() {
                 </div>
                 <ul className="mt-3 list-disc space-y-1.5 pl-5 text-sm text-[#3f3f46]">
                   <li>
-                    Mỗi trận gồm <strong>15 câu</strong>, mỗi câu <strong>10 giây</strong> — trộn 3
-                    dạng: <strong>JP → VI</strong>, <strong>VI → JP</strong> và{" "}
-                    <strong>Đọc Kanji (Hiragana)</strong>.
+                    Mỗi trận gồm <strong>15 câu</strong> (10–14 giây/câu) — trộn{" "}
+                    <strong>6 dạng đa dạng</strong>: <strong>JP → VI</strong>,{" "}
+                    <strong>VI → JP</strong>, <strong>Đọc Kanji</strong>,{" "}
+                    <strong>Điền vào chỗ trống</strong>, <strong>Gõ đáp án (Hiragana/Romaji +15% sát thương)</strong>{" "}
+                    và <strong>Nghe phát âm</strong>.
                   </li>
                   <li>
                     Trả lời đúng để tung đòn chém đối thủ: <strong>càng nhanh + combo càng cao</strong>

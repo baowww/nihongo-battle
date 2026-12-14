@@ -200,11 +200,83 @@ export const VOCAB_BY_LEVEL: Record<JlptLevel, VocabItem[]> = (
 export interface ServerQuestion {
   i: number;
   kind: QuestionKind;
+  inputMode: "choice" | "text";
   word: VocabItem;
   prompt: string;
   subprompt?: string;
+  hint?: string;
+  placeholder?: string;
+  speakText?: string;
   choices: QuestionChoice[];
   correctId: string;
+  correctLabel: string;
+  timeLimitMs: number;
+}
+
+function normalizeRomaji(s: string): string {
+  return s
+    .toLowerCase()
+    .trim()
+    .replace(/[\s\-_'’`・.。、]/g, "")
+    .replace(/ō|ou|oo/g, "o")
+    .replace(/ū|uu/g, "u")
+    .replace(/ē|ei/g, "e")
+    .replace(/ā|aa/g, "a")
+    .replace(/ī|ii/g, "i")
+    .replace(/shi/g, "si")
+    .replace(/chi/g, "ti")
+    .replace(/tsu/g, "tu")
+    .replace(/fu/g, "hu")
+    .replace(/ji/g, "zi");
+}
+
+export function isTextAnswerCorrect(word: VocabItem, rawInput: string | null): boolean {
+  if (!rawInput) return false;
+  const cleaned = rawInput.trim();
+  if (!cleaned) return false;
+
+  // Direct Kanji or Hiragana/Katakana match
+  if (cleaned === word.reading || cleaned === word.kanji) return true;
+
+  // Flexible Romaji match (accepts gakkou / gakko, sensei / sense, etc.)
+  const normInput = normalizeRomaji(cleaned);
+  const normTarget = normalizeRomaji(word.romaji);
+  if (normInput.length > 0 && normInput === normTarget) return true;
+
+  return false;
+}
+
+function buildFillBlankSentence(word: VocabItem): { sentence: string; translationVi: string } {
+  const pos = word.pos;
+  if (pos === "Động từ") {
+    return {
+      sentence: `毎日、日本語を勉強しながら「＿＿＿」ことが大切です。`,
+      translationVi: `Điền động từ có nghĩa: "${word.meaningVi}"`,
+    };
+  }
+  if (pos === "Tính từ -i") {
+    return {
+      sentence: `この問題は本当に「＿＿＿」と思います。`,
+      translationVi: `Điền tính từ (-i) có nghĩa: "${word.meaningVi}"`,
+    };
+  }
+  if (pos === "Tính từ -na") {
+    return {
+      sentence: `今の状況では「＿＿＿」な対応が求められています。`,
+      translationVi: `Điền tính từ (-na) có nghĩa: "${word.meaningVi}"`,
+    };
+  }
+  // Danh từ
+  const templates = [
+    `次の会議で「＿＿＿」について話し合いましょう。`,
+    `この文章の中で一番重要なのは「＿＿＿」です。`,
+    `日本での生活には「＿＿＿」がとても役に立ちます。`,
+  ];
+  const tpl = templates[word.kanji.length % templates.length];
+  return {
+    sentence: tpl,
+    translationVi: `Điền danh từ có nghĩa: "${word.meaningVi}"`,
+  };
 }
 
 function shuffle<T>(arr: T[]): T[] {
@@ -219,34 +291,66 @@ function shuffle<T>(arr: T[]): T[] {
 export function generateMatchQuestions(level: JlptLevel, count = 15): ServerQuestion[] {
   const pool = VOCAB_BY_LEVEL[level] ?? VOCAB_BY_LEVEL.N5;
   const selected = shuffle(pool).slice(0, Math.min(count, pool.length));
-  const kinds: QuestionKind[] = ["ja-vi", "vi-ja", "reading"];
+
+  // Balanced mix of all 6 question types
+  const pattern: QuestionKind[] = [
+    "ja-vi",
+    "fill-blank",
+    "type-reading",
+    "vi-ja",
+    "reading",
+    "listening",
+  ];
 
   return selected.map((word, i) => {
-    let kind: QuestionKind = kinds[i % kinds.length];
+    let kind: QuestionKind = pattern[i % pattern.length];
     if (kind === "reading" && word.kanji === word.reading) {
-      kind = i % 2 === 0 ? "ja-vi" : "vi-ja";
+      kind = "ja-vi";
     }
 
     const distractors: VocabItem[] = [];
     const usedValues = new Set<string>();
     const keyOf = (w: VocabItem) =>
-      kind === "ja-vi" ? w.meaningVi : kind === "vi-ja" ? w.kanji : w.reading;
+      kind === "ja-vi" || kind === "listening"
+        ? w.meaningVi
+        : kind === "vi-ja" || kind === "fill-blank"
+          ? w.kanji
+          : w.reading;
 
     usedValues.add(keyOf(word));
     for (const candidate of shuffle(pool)) {
       if (candidate.id === word.id) continue;
+      // Prefer same part of speech for fill-blank distractors
+      if (kind === "fill-blank" && candidate.pos !== word.pos) continue;
       const val = keyOf(candidate);
       if (usedValues.has(val)) continue;
       usedValues.add(val);
       distractors.push(candidate);
       if (distractors.length === 3) break;
     }
+    // Top up if not enough same-POS words
+    if (distractors.length < 3) {
+      for (const candidate of shuffle(pool)) {
+        if (candidate.id === word.id) continue;
+        const val = keyOf(candidate);
+        if (usedValues.has(val)) continue;
+        usedValues.add(val);
+        distractors.push(candidate);
+        if (distractors.length === 3) break;
+      }
+    }
 
     const optionWords = shuffle([word, ...distractors]);
 
+    let inputMode: "choice" | "text" = "choice";
     let prompt = "";
     let subprompt: string | undefined;
+    let hint: string | undefined;
+    let placeholder: string | undefined;
+    let speakText: string | undefined;
     let choices: QuestionChoice[] = [];
+    let correctLabel = word.meaningVi;
+    let timeLimitMs = 10_000;
 
     if (kind === "ja-vi") {
       prompt = word.kanji;
@@ -255,6 +359,7 @@ export function generateMatchQuestions(level: JlptLevel, count = 15): ServerQues
         id: w.id,
         label: w.meaningVi,
       }));
+      correctLabel = word.meaningVi;
     } else if (kind === "vi-ja") {
       prompt = word.meaningVi;
       subprompt = word.pos;
@@ -263,23 +368,62 @@ export function generateMatchQuestions(level: JlptLevel, count = 15): ServerQues
         label: w.kanji,
         sublabel: w.kanji !== w.reading ? w.reading : undefined,
       }));
-    } else {
+      correctLabel = `${word.kanji} (${word.reading})`;
+    } else if (kind === "reading") {
       prompt = word.kanji;
-      subprompt = `Cách đọc Hiragana (${word.pos})`;
+      subprompt = `Chọn cách đọc Hiragana (${word.pos})`;
       choices = optionWords.map((w) => ({
         id: w.id,
         label: w.reading,
       }));
+      correctLabel = word.reading;
+    } else if (kind === "fill-blank") {
+      const fb = buildFillBlankSentence(word);
+      prompt = fb.sentence;
+      subprompt = fb.translationVi;
+      choices = optionWords.map((w) => ({
+        id: w.id,
+        label: w.kanji,
+        sublabel: w.kanji !== w.reading ? w.reading : undefined,
+      }));
+      correctLabel = `${word.kanji} (${word.reading})`;
+      timeLimitMs = 12_000;
+    } else if (kind === "type-reading") {
+      inputMode = "text";
+      prompt = word.kanji;
+      subprompt = `Nghĩa: ${word.meaningVi} (${word.pos})`;
+      hint = `Gợi ý: ${word.reading.length} chữ Hiragana · bắt đầu bằng "${word.romaji.slice(0, 2)}..."`;
+      placeholder = "Gõ Hiragana hoặc Romaji (VD: gakkou)...";
+      choices = [];
+      correctLabel = `${word.reading} / ${word.romaji}`;
+      timeLimitMs = 14_000;
+    } else {
+      // listening
+      prompt = "Nghe từ tiếng Nhật và chọn nghĩa đúng";
+      subprompt = `${word.pos} · Bấm nút loa (hoặc phím R) để nghe lại`;
+      speakText = word.reading;
+      choices = optionWords.map((w) => ({
+        id: w.id,
+        label: w.meaningVi,
+      }));
+      correctLabel = word.meaningVi;
+      timeLimitMs = 12_000;
     }
 
     return {
       i,
       kind,
+      inputMode,
       word,
       prompt,
       subprompt,
+      hint,
+      placeholder,
+      speakText,
       choices,
       correctId: word.id,
+      correctLabel,
+      timeLimitMs,
     };
   });
 }

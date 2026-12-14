@@ -1,12 +1,14 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   Bot,
   CheckCircle2,
   Flame,
+  Keyboard,
   LogOut,
   RotateCcw,
+  Send,
   ShieldAlert,
   Sparkles,
   Trophy,
@@ -66,10 +68,13 @@ function formatDuration(ms: number): string {
   return `${mins}:${rem < 10 ? "0" : ""}${rem.toFixed(1)}`;
 }
 
-const KIND_LABELS = {
+const KIND_LABELS: Record<QuestionPayload["kind"], string> = {
   "ja-vi": "JP → VI · Chọn nghĩa tiếng Việt",
   "vi-ja": "VI → JP · Chọn từ tiếng Nhật",
-  reading: "Đọc Kanji · Chọn cách đọc Hiragana",
+  reading: "Đọc Kanji · Chọn Hiragana",
+  "fill-blank": "Điền vào chỗ trống · Ngữ cảnh",
+  "type-reading": "Gõ đáp án · Hiragana / Romaji (+15% ST)",
+  listening: "Nghe phát âm · Chọn nghĩa đúng",
 };
 
 export function BattleArena({
@@ -101,10 +106,44 @@ export function BattleArena({
 }: BattleArenaProps) {
   const [muted, setMuted] = useState(false);
   const [timeLeftMs, setTimeLeftMs] = useState(10_000);
+  const [typedAnswer, setTypedAnswer] = useState("");
+  const [speechSupported, setSpeechSupported] = useState(true);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  const speakJapanese = useCallback((text: string) => {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+      setSpeechSupported(false);
+      return;
+    }
+    try {
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = "ja-JP";
+      utter.rate = 0.92;
+      window.speechSynthesis.speak(utter);
+    } catch {
+      setSpeechSupported(false);
+    }
+  }, []);
 
   useEffect(() => {
     setMuted(sound.isMuted());
+    if (typeof window !== "undefined" && !("speechSynthesis" in window)) {
+      setSpeechSupported(false);
+    }
   }, []);
+
+  // Reset typed input & auto-focus / auto-speak when new question arrives
+  useEffect(() => {
+    if (phase !== "playing" || !question) return;
+    setTypedAnswer("");
+    if (question.inputMode === "text") {
+      window.setTimeout(() => inputRef.current?.focus(), 30);
+    }
+    if (question.kind === "listening" && question.speakText) {
+      speakJapanese(question.speakText);
+    }
+  }, [phase, question, speakJapanese]);
 
   // Question countdown bar
   useEffect(() => {
@@ -121,10 +160,16 @@ export function BattleArena({
     return () => window.clearInterval(timer);
   }, [phase, question, reveal]);
 
-  // Keyboard shortcuts 1-4
+  // Keyboard shortcuts 1-4 (choice mode) & R (replay listening)
   useEffect(() => {
-    if (phase !== "playing" || !question || reveal || selectedChoice) return;
+    if (phase !== "playing" || !question || reveal) return;
     const onKey = (e: KeyboardEvent) => {
+      if (question.kind === "listening" && question.speakText && e.key.toLowerCase() === "r") {
+        e.preventDefault();
+        speakJapanese(question.speakText);
+        return;
+      }
+      if (question.inputMode === "text" || selectedChoice) return;
       const idx = ["1", "2", "3", "4"].indexOf(e.key);
       if (idx >= 0 && question.choices[idx]) {
         onAnswer(question.choices[idx].id);
@@ -132,7 +177,15 @@ export function BattleArena({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [phase, question, reveal, selectedChoice, onAnswer]);
+  }, [phase, question, reveal, selectedChoice, onAnswer, speakJapanese]);
+
+  const handleSubmitText = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!question || selectedChoice || reveal) return;
+    const val = typedAnswer.trim();
+    if (!val) return;
+    onAnswer(val);
+  };
 
   const toggleMute = () => {
     const next = !muted;
@@ -345,56 +398,122 @@ export function BattleArena({
 
               {/* Prompt */}
               <div className="my-5 text-center">
-                <div className="font-jp text-3xl sm:text-4xl font-black tracking-wide text-[#18181b]">
-                  {question.prompt}
-                </div>
+                {question.kind === "listening" && question.speakText ? (
+                  <div className="flex flex-col items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => speakJapanese(question.speakText!)}
+                      className="neo-btn inline-flex items-center gap-2.5 bg-[#1d3557] px-6 py-3.5 text-base text-white"
+                    >
+                      <Volume2 className="h-6 w-6" /> Nghe phát âm tiếng Nhật (R)
+                    </button>
+                    {!speechSupported && (
+                      <div className="font-jp rounded-lg border-2 border-[#18181b] bg-[#fef3c7] px-4 py-1.5 text-xl font-black">
+                        {question.speakText}
+                      </div>
+                    )}
+                  </div>
+                ) : question.kind === "fill-blank" ? (
+                  <div className="font-jp text-xl sm:text-2xl font-black leading-relaxed text-[#18181b]">
+                    {question.prompt.split("＿＿＿").map((part, idx, arr) => (
+                      <React.Fragment key={idx}>
+                        {part}
+                        {idx < arr.length - 1 && (
+                          <span className="mx-1 inline-block rounded-lg border-2 border-dashed border-[#e63946] bg-[#fde8ea] px-3 py-0.5 text-[#e63946]">
+                            ？
+                          </span>
+                        )}
+                      </React.Fragment>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="font-jp text-3xl sm:text-4xl font-black tracking-wide text-[#18181b]">
+                    {question.prompt}
+                  </div>
+                )}
+
                 {question.subprompt && (
-                  <p className="mt-1.5 text-sm font-semibold text-[#52525b]">
+                  <p className="mt-2 text-sm font-semibold text-[#52525b]">
                     {question.subprompt}
+                  </p>
+                )}
+                {question.hint && (
+                  <p className="mt-1 inline-flex items-center gap-1 rounded-full border border-[#18181b] bg-[#fef3c7] px-3 py-0.5 text-xs font-bold text-[#92400e]">
+                    <Keyboard className="h-3.5 w-3.5" /> {question.hint}
                   </p>
                 )}
               </div>
 
-              {/* 4 Choices */}
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                {question.choices.map((c, idx) => {
-                  const isCorrectChoice = reveal && c.id === reveal.correctId;
-                  const isWrongChosen =
-                    reveal && c.id === reveal.chosen && c.id !== reveal.correctId;
-                  const isSelected = selectedChoice === c.id;
+              {/* Answer Input: Text typing OR 4 Choices */}
+              {question.inputMode === "text" ? (
+                <form onSubmit={handleSubmitText} className="mx-auto flex max-w-lg flex-col gap-2.5 sm:flex-row">
+                  <input
+                    ref={inputRef}
+                    type="text"
+                    value={typedAnswer}
+                    disabled={Boolean(selectedChoice || reveal)}
+                    onChange={(e) => setTypedAnswer(e.target.value)}
+                    placeholder={question.placeholder || "Gõ Hiragana hoặc Romaji..."}
+                    autoComplete="off"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    className={`font-jp flex-1 rounded-xl border-2 border-[#18181b] px-4 py-3.5 text-base font-bold outline-none shadow-[3px_3px_0_#18181b] ${
+                      reveal
+                        ? reveal.correct
+                          ? "bg-[#bbf7d0]"
+                          : "bg-[#fecaca]"
+                        : "bg-white focus:bg-[#fffdf7]"
+                    }`}
+                  />
+                  <button
+                    type="submit"
+                    disabled={Boolean(selectedChoice || reveal) || !typedAnswer.trim()}
+                    className="neo-btn inline-flex items-center justify-center gap-2 bg-[#e63946] px-6 py-3.5 text-base text-white"
+                  >
+                    <Send className="h-4 w-4" /> Chém!
+                  </button>
+                </form>
+              ) : (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {question.choices.map((c, idx) => {
+                    const isCorrectChoice = reveal && c.id === reveal.correctId;
+                    const isWrongChosen =
+                      reveal && c.id === reveal.chosen && c.id !== reveal.correctId;
+                    const isSelected = selectedChoice === c.id;
 
-                  let bgClass = "bg-white hover:bg-[#fef3c7]";
-                  if (isCorrectChoice) {
-                    bgClass = "bg-[#bbf7d0] border-[#15803d]";
-                  } else if (isWrongChosen) {
-                    bgClass = "bg-[#fecaca] border-[#b91c1c]";
-                  } else if (isSelected) {
-                    bgClass = "bg-[#fde68a]";
-                  }
+                    let bgClass = "bg-white hover:bg-[#fef3c7]";
+                    if (isCorrectChoice) {
+                      bgClass = "bg-[#bbf7d0] border-[#15803d]";
+                    } else if (isWrongChosen) {
+                      bgClass = "bg-[#fecaca] border-[#b91c1c]";
+                    } else if (isSelected) {
+                      bgClass = "bg-[#fde68a]";
+                    }
 
-                  return (
-                    <button
-                      key={c.id}
-                      type="button"
-                      disabled={Boolean(selectedChoice || reveal)}
-                      onClick={() => onAnswer(c.id)}
-                      className={`neo-btn flex items-center gap-3 px-4 py-3.5 text-left ${bgClass}`}
-                    >
-                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border-2 border-[#18181b] bg-[#fdf0d5] text-xs font-extrabold">
-                        {idx + 1}
-                      </span>
-                      <div className="min-w-0">
-                        <div className="font-jp text-base font-bold leading-snug">{c.label}</div>
-                        {c.sublabel && (
-                          <div className="font-jp text-xs font-medium text-[#52525b]">
-                            {c.sublabel}
-                          </div>
-                        )}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
+                    return (
+                      <button
+                        key={c.id}
+                        type="button"
+                        disabled={Boolean(selectedChoice || reveal)}
+                        onClick={() => onAnswer(c.id)}
+                        className={`neo-btn flex items-center gap-3 px-4 py-3.5 text-left ${bgClass}`}
+                      >
+                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border-2 border-[#18181b] bg-[#fdf0d5] text-xs font-extrabold">
+                          {idx + 1}
+                        </span>
+                        <div className="min-w-0">
+                          <div className="font-jp text-base font-bold leading-snug">{c.label}</div>
+                          {c.sublabel && (
+                            <div className="font-jp text-xs font-medium text-[#52525b]">
+                              {c.sublabel}
+                            </div>
+                          )}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
 
               {/* Reveal Footer */}
               {reveal && (

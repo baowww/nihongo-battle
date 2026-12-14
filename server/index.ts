@@ -8,7 +8,11 @@ import type {
   ReviewItem,
   ServerMessage,
 } from "../src/lib/types";
-import { generateMatchQuestions, type ServerQuestion } from "./data/vocab.ts";
+import {
+  generateMatchQuestions,
+  isTextAnswerCorrect,
+  type ServerQuestion,
+} from "./data/vocab.ts";
 import {
   getLeaderboard,
   QUESTIONS_PER_MATCH,
@@ -204,9 +208,11 @@ class ActiveMatch {
 
     // If match already started and player isn't done, re-send their current question
     if (!this.ended && this.startedAt > 0 && !player.done && player.currentIndex < this.questions.length) {
+      const q = this.questions[player.currentIndex];
+      const limit = q?.timeLimitMs ?? QUESTION_TIME_MS;
       const remaining = Math.max(
         1000,
-        QUESTION_TIME_MS - (Date.now() - player.questionStartedAt)
+        limit - (Date.now() - player.questionStartedAt)
       );
       this.sendQuestionTo(player, remaining);
     }
@@ -265,14 +271,16 @@ class ActiveMatch {
       return;
     }
 
-    this.sendQuestionTo(player, QUESTION_TIME_MS);
+    const q = this.questions[player.currentIndex];
+    const limit = q?.timeLimitMs ?? QUESTION_TIME_MS;
+    this.sendQuestionTo(player, limit);
 
     const idx = player.currentIndex;
     player.questionTimer = setTimeout(() => {
       if (!this.ended && !player.done && player.currentIndex === idx) {
         this.handleAnswer(player, idx, null);
       }
-    }, QUESTION_TIME_MS + 150);
+    }, limit + 150);
   }
 
   private sendQuestionTo(player: MatchPlayer, timeLimitMs: number): void {
@@ -283,8 +291,12 @@ class ActiveMatch {
       i: q.i,
       total: this.questions.length,
       kind: q.kind,
+      inputMode: q.inputMode,
       prompt: q.prompt,
       subprompt: q.subprompt,
+      hint: q.hint,
+      placeholder: q.placeholder,
+      speakText: q.speakText,
       choices: q.choices,
       timeLimitMs,
     });
@@ -306,9 +318,14 @@ class ActiveMatch {
     bot.botTimer = setTimeout(() => {
       if (this.ended || bot.done || bot.currentIndex !== idx) return;
       const isCorrect = Math.random() < accuracyByLevel[this.level];
-      const choiceId = isCorrect
-        ? q.correctId
-        : q.choices.find((c) => c.id !== q.correctId)?.id ?? q.correctId;
+      const choiceId =
+        q.inputMode === "text"
+          ? isCorrect
+            ? q.word.reading
+            : "__wrong__"
+          : isCorrect
+            ? q.correctId
+            : q.choices.find((c) => c.id !== q.correctId)?.id ?? q.correctId;
       this.handleAnswer(bot, idx, choiceId);
     }, delayMs);
   }
@@ -324,9 +341,13 @@ class ActiveMatch {
 
     const q = this.questions[i];
     const opp = this.getOpponent(player);
+    const limit = q.timeLimitMs || QUESTION_TIME_MS;
     const elapsed = Math.max(0, Date.now() - player.questionStartedAt);
-    const speedRatio = Math.max(0, Math.min(1, 1 - elapsed / QUESTION_TIME_MS));
-    const isCorrect = choiceId !== null && choiceId === q.correctId;
+    const speedRatio = Math.max(0, Math.min(1, 1 - elapsed / limit));
+    const isCorrect =
+      q.inputMode === "text"
+        ? isTextAnswerCorrect(q.word, choiceId)
+        : choiceId !== null && choiceId === q.correctId;
 
     player.review.push({
       i: q.i,
@@ -343,9 +364,9 @@ class ActiveMatch {
     if (isCorrect) {
       player.correctCount += 1;
       player.combo += 1;
-      damage = Number(
-        (0.10 + speedRatio * 0.08 + Math.min(player.combo - 1, 5) * 0.015).toFixed(3)
-      );
+      const baseDmg = 0.10 + speedRatio * 0.08 + Math.min(player.combo - 1, 5) * 0.015;
+      const typeBonus = q.inputMode === "text" ? 1.15 : 1.0;
+      damage = Number((baseDmg * typeBonus).toFixed(3));
       opp.hp = Math.max(0, Number((opp.hp - damage).toFixed(3)));
     } else {
       player.combo = 0;
@@ -358,6 +379,7 @@ class ActiveMatch {
         t: "reveal",
         i: q.i,
         correctId: q.correctId,
+        correctLabel: q.correctLabel,
         chosen: choiceId,
         correct: isCorrect,
         word: {
